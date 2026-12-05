@@ -58,7 +58,7 @@ public class ProjectService : IProjectService
             Titel = input.Titel,
             Beschrijving = input.Beschrijving,
             Categorie = input.Categorie,
-            GitHubUrl = input.GitHubUrl,
+            GitHubUrl = input.GitHubUrl ?? string.Empty,
             Datum = input.Datum
         };
 
@@ -85,7 +85,7 @@ public class ProjectService : IProjectService
         project.Titel = input.Titel;
         project.Beschrijving = input.Beschrijving;
         project.Categorie = input.Categorie;
-        project.GitHubUrl = input.GitHubUrl;
+        project.GitHubUrl = input.GitHubUrl ?? string.Empty;
         project.Datum = input.Datum;
 
         await _db.SaveChangesAsync();
