@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -25,7 +25,7 @@ public class AuthValidationTests
 
     private static async Task RegisterGast(HttpClient client)
     {
-        var response = await client.PostAsJsonAsync(
+        var response = await client.PostWithCsrfAsync(
             "/api/Auth/register",
             new
             {
@@ -60,7 +60,7 @@ public class AuthValidationTests
         using var client = factory.CreateClient();
 
         // ACT
-        var response = await client.PostAsJsonAsync(
+        var response = await client.PostWithCsrfAsync(
             "/api/Auth/register",
             new
             {
@@ -89,7 +89,7 @@ public class AuthValidationTests
         using var client = factory.CreateClient();
 
         // ACT
-        var response = await client.PostAsJsonAsync(
+        var response = await client.PostWithCsrfAsync(
             "/api/Auth/login",
             new
             {
@@ -122,7 +122,7 @@ public class AuthValidationTests
         // ACT
         // Probeer tijdens registratie Admin mee te sturen.
 
-        var register = await client.PostAsJsonAsync(
+        var register = await client.PostWithCsrfAsync(
             "/api/Auth/register",
             new
             {
@@ -138,7 +138,7 @@ public class AuthValidationTests
         );
 
         // Log in met het nieuwe account.
-        var login = await client.PostAsJsonAsync(
+        var login = await client.PostWithCsrfAsync(
             "/api/Auth/login",
             new
             {
@@ -173,7 +173,7 @@ public class AuthValidationTests
     // Controleert dat:
     // 1. Login een authenticatiecookie teruggeeft.
     // 2. De cookie toegang geeft tot /me.
-    // 3. Uitloggen de sessie beëindigt.
+    // 3. Uitloggen de sessie beÃ«indigt.
     // 4. /me daarna 401 teruggeeft.
 
     [Fact]
@@ -192,7 +192,7 @@ public class AuthValidationTests
         await RegisterGast(client);
 
         // ACT 1 - INLOGGEN
-        var login = await client.PostAsJsonAsync(
+        var login = await client.PostWithCsrfAsync(
             "/api/Auth/login",
             new
             {
@@ -219,7 +219,7 @@ public class AuthValidationTests
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
 
         // ACT 3 - UITLOGGEN
-        var logout = await client.PostAsync(
+        var logout = await client.PostWithCsrfAsync(
             "/api/Auth/logout",
             null
         );

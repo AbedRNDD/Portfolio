@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using PortfolioApi.Data;
 using PortfolioApi.Entities;
 using PortfolioApi.Services;
+using Microsoft.AspNetCore.Mvc;
 
 // Dit is het startpunt van mijn API.
 // Hier configureer ik de controllers, services, database en Swagger.
@@ -10,8 +11,11 @@ using PortfolioApi.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 // Hiermee voeg ik ondersteuning voor controllers toe.
-builder.Services.AddControllers();
-builder.Services.AddEndpointsApiExplorer();
+// Controleert CSRF-tokens bij verzoeken die gegevens wijzigen.
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+});builder.Services.AddEndpointsApiExplorer();
 // Hiermee configureer ik Swagger.
 // Via Swagger kan ik mijn endpoints testen zonder frontend.
 builder.Services.AddSwaggerGen();
@@ -59,6 +63,30 @@ builder.Services
     .AddEntityFrameworkStores<PortfolioDbContext>()
     // AddDefaultTokenProviders voegt tokenproviders toe voor wachtwoordreset en emailbevestiging
     .AddDefaultTokenProviders();
+    // Beveiliging van de authenticatiecookie.
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+
+    // Lokaal gebruiken we HTTP en online gebruiken we HTTPS.
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+});
+
+// Bescherming tegen CSRF-aanvallen.
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "Portfolio.Csrf";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+});
 
 // Autorisatie
 // dus authenticatie is wie is de gebruiker?

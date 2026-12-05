@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Xunit;
@@ -33,7 +33,7 @@ public class AuthTests
 
     private static async Task RegisterGast(HttpClient client)
     {
-        var response = await client.PostAsJsonAsync(
+        var response = await client.PostWithCsrfAsync(
             "/api/Auth/register",
             new
             {
@@ -71,7 +71,7 @@ public class AuthTests
 
         // ACT
         // Log in met het aangemaakte account.
-        var login = await client.PostAsJsonAsync(
+        var login = await client.PostWithCsrfAsync(
             "/api/Auth/login",
             new
             {
@@ -149,7 +149,7 @@ public class AuthTests
 
         // ACT
         // Probeer hetzelfde account opnieuw te registreren.
-        var response = await client.PostAsJsonAsync(
+        var response = await client.PostWithCsrfAsync(
             "/api/Auth/register",
             new
             {
@@ -184,7 +184,7 @@ public class AuthTests
 
         // ACT
         // Probeer in te loggen met een verkeerd wachtwoord.
-        var response = await client.PostAsJsonAsync(
+        var response = await client.PostWithCsrfAsync(
             "/api/Auth/login",
             new
             {
@@ -225,7 +225,7 @@ public class AuthTests
         await RegisterGast(client);
 
         // Log in als Gast.
-        var login = await client.PostAsJsonAsync(
+        var login = await client.PostWithCsrfAsync(
             "/api/Auth/login",
             new
             {
@@ -243,7 +243,7 @@ public class AuthTests
         if (endpoint == "/api/Projects")
         {
             // Probeer een project toe te voegen.
-            response = await client.PostAsJsonAsync(
+            response = await client.PostWithCsrfAsync(
                 endpoint,
                 new
                 {
@@ -257,7 +257,7 @@ public class AuthTests
         else
         {
             // Probeer een blogpost toe te voegen.
-            response = await client.PostAsJsonAsync(
+            response = await client.PostWithCsrfAsync(
                 endpoint,
                 new
                 {
