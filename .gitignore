@@ -13,3 +13,18 @@
 # Temporary files
 *.tmp
 *.log
+
+# React / Node.js
+**/node_modules/
+**/dist/
+
+# ASP.NET Core
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
