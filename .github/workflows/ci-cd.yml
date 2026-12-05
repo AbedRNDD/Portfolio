@@ -1,0 +1,60 @@
+name: Portfolio CI/CD
+
+on:
+  push:
+    branches:
+      - main
+      - opdracht6
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build en tests
+    runs-on: ubuntu-latest
+
+    steps:
+      # Repository ophalen
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      # .NET installeren
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # Backend dependencies installeren
+      - name: Restore backend
+        run: dotnet restore
+
+      # Backend bouwen
+      - name: Build backend
+        run: dotnet build --configuration Release --no-restore
+
+      # Integratietests uitvoeren
+      - name: Test backend
+        run: dotnet test --configuration Release --no-build
+
+      # Node.js installeren
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # Frontend dependencies installeren
+      - name: Install frontend
+        working-directory: frontend
+        run: npm ci
+
+      # React-applicatie bouwen
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
