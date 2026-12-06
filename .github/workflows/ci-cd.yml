@@ -58,3 +58,109 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+  publish:
+    name: Docker-images publiceren
+    needs: verify
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_AZURE_DEPLOYMENT == 'true'
+    runs-on: ubuntu-latest
+    environment: azure
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Inloggen bij Azure via OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Inloggen bij Container Registry
+        run: az acr login --name "$ACR_NAME"
+
+      - name: Backend-image bouwen en publiceren
+        run: |
+          docker build \
+            -f PortfolioApi/Dockerfile \
+            -t "$ACR_LOGIN_SERVER/portfolio-api:$GITHUB_SHA" .
+          docker push "$ACR_LOGIN_SERVER/portfolio-api:$GITHUB_SHA"
+
+      - name: Frontend-image bouwen en publiceren
+        run: |
+          docker build \
+            -f frontend/Dockerfile \
+            -t "$ACR_LOGIN_SERVER/portfolio-web:$GITHUB_SHA" .
+          docker push "$ACR_LOGIN_SERVER/portfolio-web:$GITHUB_SHA"
+
+  deploy:
+    name: Deploy naar Azure
+    needs: publish
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_AZURE_DEPLOYMENT == 'true'
+    runs-on: ubuntu-latest
+    environment: azure
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+      API_APP: ${{ vars.API_APP }}
+      WEB_APP: ${{ vars.WEB_APP }}
+
+    steps:
+      - name: Inloggen bij Azure via OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Backend deployen
+        run: |
+          az containerapp ingress update \
+            --name "$API_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --target-port 8080 \
+            --output none
+
+          az containerapp update \
+            --name "$API_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --image "$ACR_LOGIN_SERVER/portfolio-api:$GITHUB_SHA" \
+            --output none
+
+      - name: Frontend deployen
+        run: |
+          az containerapp ingress update \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --target-port 8080 \
+            --output none
+
+          az containerapp update \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --image "$ACR_LOGIN_SERVER/portfolio-web:$GITHUB_SHA" \
+            --output none
+
+      - name: Publieke URL tonen
+        run: |
+          FQDN=$(az containerapp show \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query properties.configuration.ingress.fqdn \
+            --output tsv)
+
+          echo "Portfolio URL: https://$FQDN"
+          echo "Portfolio URL: https://$FQDN" >> "$GITHUB_STEP_SUMMARY"
