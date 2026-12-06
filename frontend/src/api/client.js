@@ -1,10 +1,32 @@
 // Algemene functie voor HTTP-verzoeken naar mijn API.
 
+// CSRF-token ophalen bij de backend.
+async function getCsrfToken() {
+  const response = await fetch('/api/security/csrf', {
+    credentials: 'include',
+    cache: 'no-store',
+  })
+
+  if (!response.ok) {
+    throw new Error('CSRF-token kon niet worden opgehaald.')
+  }
+
+  const data = await response.json()
+
+  return data.token
+}
+
 export async function apiRequest(path, { body, ...options } = {}) {
   const headers = { ...options.headers }
+  const method = (options.method || 'GET').toUpperCase()
 
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
+  }
+
+  // Bij verzoeken die gegevens wijzigen is een CSRF-token nodig.
+  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
+    headers['X-CSRF-TOKEN'] = await getCsrfToken()
   }
 
   const response = await fetch(`/api${path}`, {

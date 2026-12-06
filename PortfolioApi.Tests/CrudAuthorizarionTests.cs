@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
@@ -37,7 +37,7 @@ public class CrudAuthorizationTests
         var email = $"{Guid.NewGuid():N}@test.local";
 
         // ARRANGE - Registreer een nieuw account.
-        var register = await client.PostAsJsonAsync(
+        var register = await client.PostWithCsrfAsync(
             "/api/Auth/register",
             new
             {
@@ -75,7 +75,7 @@ public class CrudAuthorizationTests
         // Log in nadat de rol is toegevoegd.
         // De authenticatiecookie bevat dan de juiste rollen.
 
-        var login = await client.PostAsJsonAsync(
+        var login = await client.PostWithCsrfAsync(
             "/api/Auth/login",
             new
             {
@@ -159,7 +159,7 @@ public class CrudAuthorizationTests
         // ACT 1 - CREATE
         // Voeg een project of blogpost toe.
 
-        var createResponse = await client.PostAsJsonAsync(
+        var createResponse = await client.PostWithCsrfAsync(
             endpoint,
             CreateData(resource, "Originele titel")
         );
@@ -225,7 +225,7 @@ public class CrudAuthorizationTests
         // ACT 4 - UPDATE
         // Wijzig de titel van het bestaande object.
 
-        var updateResponse = await client.PutAsJsonAsync(
+        var updateResponse = await client.PutWithCsrfAsync(
             $"{endpoint}/{id}",
             CreateData(resource, "Gewijzigde titel")
         );
@@ -260,7 +260,7 @@ public class CrudAuthorizationTests
         // ACT 6 - DELETE
         // Verwijder het bestaande object.
 
-        var deleteResponse = await client.DeleteAsync(
+        var deleteResponse = await client.DeleteWithCsrfAsync(
             $"{endpoint}/{id}"
         );
 
@@ -313,7 +313,7 @@ public class CrudAuthorizationTests
 
         // ACT - PUT
 
-        var updateResponse = await client.PutAsJsonAsync(
+        var updateResponse = await client.PutWithCsrfAsync(
             endpoint,
             CreateData(resource, "Niet toegestaan")
         );
@@ -327,7 +327,7 @@ public class CrudAuthorizationTests
 
         // ACT - DELETE
 
-        var deleteResponse = await client.DeleteAsync(endpoint);
+        var deleteResponse = await client.DeleteWithCsrfAsync(endpoint);
 
         // ASSERT
         Assert.Equal(
@@ -364,7 +364,7 @@ public class CrudAuthorizationTests
 
         // ACT - PUT
 
-        var updateResponse = await client.PutAsJsonAsync(
+        var updateResponse = await client.PutWithCsrfAsync(
             endpoint,
             CreateData(resource, "Niet toegestaan")
         );
@@ -377,7 +377,7 @@ public class CrudAuthorizationTests
 
         // ACT - DELETE
 
-        var deleteResponse = await client.DeleteAsync(endpoint);
+        var deleteResponse = await client.DeleteWithCsrfAsync(endpoint);
 
         Assert.Equal(
             HttpStatusCode.Unauthorized,
@@ -411,7 +411,7 @@ public class CrudAuthorizationTests
 
         // ACT - PUT
 
-        var updateResponse = await client.PutAsJsonAsync(
+        var updateResponse = await client.PutWithCsrfAsync(
             endpoint,
             CreateData(resource, "Onbekend object")
         );
@@ -424,11 +424,101 @@ public class CrudAuthorizationTests
 
         // ACT - DELETE
 
-        var deleteResponse = await client.DeleteAsync(endpoint);
+        var deleteResponse = await client.DeleteWithCsrfAsync(endpoint);
 
         Assert.Equal(
             HttpStatusCode.NotFound,
             deleteResponse.StatusCode
         );
     }
+    
+    // CSRF-TESTS
+// Ook een ingelogde Admin moet een geldig CSRF-token meesturen.
+// Zonder geldig token mogen gegevens niet worden gewijzigd.
+
+[Theory]
+[InlineData("Projects", false)]
+[InlineData("Projects", true)]
+[InlineData("Blogposts", false)]
+[InlineData("Blogposts", true)]
+public async Task InvalidCsrfToken_WriteRequests_Return400(
+    string resource,
+    bool useInvalidToken)
+{
+    // ARRANGE
+    using var factory = new TestApiFactory();
+    using var client = factory.CreateClient();
+
+    await LoginAsRoleAsync(factory, client, "Admin");
+
+    var endpoint = $"/api/{resource}";
+
+    // Maak eerst een object aan met een geldig CSRF-token.
+    var created = await client.PostWithCsrfAsync(
+        endpoint,
+        CreateData(resource, "Originele titel")
+    );
+
+    Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+    var data = await created.Content.ReadFromJsonAsync<JsonElement>();
+    var id = data.GetProperty("id").GetInt32();
+
+    // Controleer POST, PUT en DELETE zonder geldig token.
+    foreach (var method in new[]
+    {
+        HttpMethod.Post,
+        HttpMethod.Put,
+        HttpMethod.Delete
+    })
+    {
+        var url = method == HttpMethod.Post
+            ? endpoint
+            : $"{endpoint}/{id}";
+
+        using var request = new HttpRequestMessage(method, url);
+
+        if (method != HttpMethod.Delete)
+        {
+            request.Content = JsonContent.Create(
+                CreateData(resource, "Ongewenste wijziging")
+            );
+        }
+
+        // Stuur een ongeldig token of helemaal geen token.
+        if (useInvalidToken)
+        {
+            request.Headers.Add(
+                "X-CSRF-TOKEN",
+                "ongeldig-token"
+            );
+        }
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            response.StatusCode
+        );
+    }
+
+    // ASSERT
+    // Controleer dat de oorspronkelijke gegevens behouden zijn.
+    var saved = await client.GetFromJsonAsync<JsonElement>(
+        $"{endpoint}/{id}"
+    );
+
+    Assert.Equal(
+        "Originele titel",
+        saved.GetProperty("titel").GetString()
+    );
+
+    // Er mag ook geen extra object zijn aangemaakt.
+    var all = await client.GetFromJsonAsync<List<JsonElement>>(
+        endpoint
+    );
+
+    Assert.NotNull(all);
+    Assert.Single(all);
+}
 }
