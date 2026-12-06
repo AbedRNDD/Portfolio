@@ -162,5 +162,36 @@ using (var scope = app.Services.CreateScope())
         }
     }
 }
+// Vertrouwde roltoekenning via de commandoregel.
+if (args.Contains("--grant-user") || args.Contains("--grant-role"))
+{
+    var email = app.Configuration["grant-user"];
+    var role = app.Configuration["grant-role"];
+
+    if (string.IsNullOrWhiteSpace(email) ||
+        (role != "Editor" && role != "Admin"))
+    {
+        throw new ArgumentException("Ongeldige gebruiker of rol.");
+    }
+
+    using var scope = app.Services.CreateScope();
+
+    var userManager = scope.ServiceProvider
+        .GetRequiredService<UserManager<ApplicationUser>>();
+
+    var user = await userManager.FindByEmailAsync(email)
+        ?? throw new InvalidOperationException("Gebruiker niet gevonden.");
+
+    var result = await userManager.AddToRoleAsync(user, role);
+
+    if (!result.Succeeded)
+    {
+        throw new InvalidOperationException(
+            string.Join(", ", result.Errors.Select(e => e.Description)));
+    }
+
+    Console.WriteLine($"Rol {role} toegekend aan {email}.");
+    return;
+}
 
 app.Run();

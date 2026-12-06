@@ -103,7 +103,7 @@ export default function Footer() {
 
         <div className="footer-bottom">
           <p>
-            &copy; 2026 Abed Rahman. Alle rechten voorbehouden.
+            &copy; 2026 Abed Rahman. Alle rechten voorbehouden..
           </p>
 
           <button
